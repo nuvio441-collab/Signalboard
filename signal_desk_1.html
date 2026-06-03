@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIGNAL DESK // Multi-Sector Exit Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700;800&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --accent:#00ff9d;
+    --accent-rgb:0,255,157;
+    --bg0:#08080c;
+    --bg1:#0f0f1a;
+  }
+  body{
+    min-height:100vh;
+    background:linear-gradient(180deg,var(--bg0) 0%,var(--bg1) 100%);
+    padding:14px;
+    font-family:'JetBrains Mono','Courier New',monospace;
+    color:#e8e8e8;
+    position:relative;
+    overflow-x:hidden;
+  }
+  .grid-bg{
+    position:fixed;inset:0;pointer-events:none;opacity:0.5;z-index:0;
+    background-image:
+      linear-gradient(rgba(0,255,157,0.025) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(0,255,157,0.025) 1px,transparent 1px);
+    background-size:26px 26px;
+    transition:background-image .4s ease;
+  }
+  .scanline{
+    position:fixed;left:0;right:0;top:0;height:1px;z-index:0;pointer-events:none;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent);
+    opacity:.35;animation:scan 7s linear infinite;
+  }
+  @keyframes scan{0%{top:0}100%{top:100%}}
+  .container{position:relative;max-width:540px;margin:0 auto;z-index:1;}
+
+  /* HEADER */
+  .header{margin-bottom:16px;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:14px;}
+  .header-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+  .live-dot{display:flex;align-items:center;gap:8px;}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);
+    animation:blink 1.2s infinite;box-shadow:0 0 8px var(--accent);}
+  .label-tiny{font-size:10px;letter-spacing:.2em;color:#888;}
+  h1{font-family:'Bebas Neue',sans-serif;font-size:42px;letter-spacing:.04em;line-height:1;
+    background:linear-gradient(90deg,#fff 0%,var(--accent) 110%);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+  .tagline{font-size:11px;color:#888;margin-top:4px;letter-spacing:.05em;}
+
+  /* TAB BAR */
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:16px;
+    scrollbar-width:none;}
+  .tabs::-webkit-scrollbar{display:none;}
+  .tab{flex:0 0 auto;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.1);
+    color:#9a9a9a;padding:9px 13px;border-radius:3px;cursor:pointer;font-size:11px;
+    letter-spacing:.08em;white-space:nowrap;transition:all .2s ease;text-transform:uppercase;
+    display:flex;align-items:center;gap:6px;font-family:inherit;}
+  .tab:hover{border-color:rgba(255,255,255,.25);color:#ddd;}
+  .tab.active{color:#000;font-weight:700;border-color:transparent;}
+
+  /* PANEL */
+  .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px;}
+  .panel-title{font-family:'Bebas Neue',sans-serif;font-size:30px;letter-spacing:.03em;line-height:1;color:var(--accent);}
+  .panel-blurb{font-size:11px;color:#999;line-height:1.55;margin-bottom:14px;}
+
+  /* CONNECTOR ROW */
+  .connectors{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;}
+  .conn{font-size:9px;letter-spacing:.08em;padding:4px 8px;border-radius:2px;
+    border:1px solid;display:flex;align-items:center;gap:5px;}
+  .conn .cdot{width:6px;height:6px;border-radius:50%;}
+  .conn.ok{border-color:rgba(0,255,157,.4);color:#00ff9d;}
+  .conn.ok .cdot{background:#00ff9d;box-shadow:0 0 5px #00ff9d;}
+  .conn.warn{border-color:rgba(255,140,0,.4);color:#ff8c00;}
+  .conn.warn .cdot{background:#ff8c00;}
+  .conn.off{border-color:rgba(255,68,68,.35);color:#ff5555;opacity:.7;}
+  .conn.off .cdot{background:#ff5555;}
+
+  .divider{display:flex;align-items:center;gap:8px;margin:6px 0 12px;}
+  .divider-line{flex:1;height:1px;background:rgba(255,255,255,.1);}
+  .divider-text{font-size:10px;letter-spacing:.25em;color:#666;}
+
+  /* FACTOR CARD */
+  .factor{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.08);
+    border-left:3px solid var(--accent);padding:13px;margin-bottom:10px;border-radius:2px;}
+  .factor-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:7px;}
+  .factor-name{font-size:12px;letter-spacing:.06em;font-weight:500;color:#f0f0f0;}
+  .factor-src{font-size:9px;color:#7a7a7a;letter-spacing:.04em;margin-top:3px;line-height:1.4;}
+  .factor-src b{color:var(--accent);font-weight:500;}
+  .factor-tag{font-size:8px;letter-spacing:.1em;padding:3px 6px;border-radius:1px;white-space:nowrap;
+    border:1px solid currentColor;}
+  .thresh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:9px;}
+  .thresh-label{font-size:9px;color:#777;letter-spacing:.1em;}
+  .tin{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);color:#fff;
+    font-family:inherit;font-size:11px;width:52px;text-align:center;padding:4px 2px;border-radius:2px;
+    -moz-appearance:textfield;}
+  .tin::-webkit-outer-spin-button,.tin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  .tin:focus{outline:none;border-color:var(--accent);box-shadow:0 0 6px var(--accent);}
+  .tin-sep{font-size:9px;color:#555;}
+
+  /* QoL: plain explanation + advanced toggle + auto note */
+  .factor-explain{font-size:11px;color:#aeaeae;line-height:1.55;margin-top:5px;}
+  details.adv{margin-top:11px;}
+  details.adv > summary{font-size:9px;letter-spacing:.12em;color:#6f6f6f;cursor:pointer;
+    list-style:none;text-transform:uppercase;user-select:none;}
+  details.adv > summary::-webkit-details-marker{display:none;}
+  details.adv > summary::before{content:'▸ adjust / details';}
+  details.adv[open] > summary::before{content:'▾ adjust / details';}
+  details.adv .factor-src{margin:8px 0 4px;}
+  .adv-note{font-size:9px;color:#666;margin-top:7px;font-style:italic;}
+  .auto-note{font-size:10px;color:#9a9a9a;line-height:1.5;letter-spacing:.02em;
+    background:rgba(0,255,157,.04);border:1px solid rgba(0,255,157,.18);
+    padding:9px 11px;border-radius:3px;margin-bottom:16px;}
+  .auto-note b{color:var(--accent);font-weight:500;}
+  .how{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.1);
+    border-radius:3px;padding:14px;margin-bottom:16px;}
+  .how-title{font-size:10px;letter-spacing:.2em;color:#777;margin-bottom:10px;}
+  .how ol{list-style:none;counter-reset:hs;margin:0;padding:0;}
+  .how li{position:relative;padding:4px 0 4px 28px;font-size:11px;color:#d2d2d2;line-height:1.5;counter-increment:hs;}
+  .how li::before{content:counter(hs);position:absolute;left:0;top:4px;width:18px;height:18px;
+    background:var(--accent);color:#000;border-radius:50%;font-size:10px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;}
+  .how li b{color:#fff;}
+
+  /* BUTTONS */
+  .actions{display:flex;flex-direction:column;gap:8px;margin:18px 0;}
+  .btn{width:100%;background:transparent;border:1px solid var(--accent);color:var(--accent);
+    padding:13px;font-family:inherit;font-size:11px;letter-spacing:.14em;cursor:pointer;
+    transition:all .2s ease;text-transform:uppercase;border-radius:2px;}
+  .btn:hover{background:rgba(var(--accent-rgb),.12);box-shadow:0 0 14px rgba(var(--accent-rgb),.35);}
+  .btn.solid{background:var(--accent);color:#000;font-weight:700;border-color:var(--accent);}
+  .btn.ghost{border-color:rgba(255,255,255,.2);color:#bbb;}
+  .btn.ghost:hover{border-color:rgba(255,255,255,.4);box-shadow:none;background:rgba(255,255,255,.04);}
+
+  /* SCORING NOTE */
+  .scorebox{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.08);
+    padding:13px;border-radius:2px;margin-bottom:14px;}
+  .scorebox h4{font-size:10px;letter-spacing:.2em;color:#666;margin-bottom:9px;font-weight:400;}
+  .band{display:flex;align-items:center;gap:9px;margin-bottom:5px;font-size:10px;}
+  .band .bbar{width:22px;height:4px;border-radius:2px;}
+  .band .brange{width:48px;color:#aaa;}
+  .band .baction{color:#888;}
+
+  /* MODAL */
+  .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:100;
+    align-items:center;justify-content:center;padding:14px;}
+  .overlay.show{display:flex;}
+  .modal{background:var(--bg1);border:1px solid var(--accent);border-radius:4px;
+    max-width:620px;width:100%;max-height:86vh;display:flex;flex-direction:column;
+    box-shadow:0 0 40px rgba(var(--accent-rgb),.25);}
+  .modal-head{padding:14px;border-bottom:1px solid rgba(255,255,255,.1);
+    display:flex;justify-content:space-between;align-items:center;}
+  .modal-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.05em;color:var(--accent);}
+  .close-btn{background:transparent;border:none;color:#888;font-size:20px;cursor:pointer;line-height:1;}
+  .modal-body{padding:14px;overflow-y:auto;flex:1;}
+  .modal-hint{font-size:10px;color:#888;margin-bottom:10px;line-height:1.5;}
+  .prompt-text{background:#06060a;border:1px solid rgba(255,255,255,.12);padding:13px;
+    font-size:10.5px;line-height:1.62;color:#cfcfcf;white-space:pre-wrap;word-wrap:break-word;
+    border-radius:2px;margin-bottom:11px;max-height:52vh;overflow-y:auto;width:100%;
+    font-family:inherit;resize:vertical;}
+  .copy-status{font-size:11px;color:var(--accent);text-align:center;margin-top:8px;opacity:0;transition:opacity .3s;}
+  .copy-status.show{opacity:1;}
+
+  .footer{text-align:center;padding:18px 0 6px;border-top:1px solid rgba(255,255,255,.05);
+    font-size:9px;color:#555;letter-spacing:.12em;line-height:1.7;margin-top:10px;}
+  .footer b{color:#777;}
+
+  /* SETUP PAGE */
+  .intro-box{background:rgba(0,255,157,.04);border:1px solid rgba(0,255,157,.2);
+    padding:14px;border-radius:3px;margin-bottom:16px;font-size:11px;line-height:1.65;color:#cdd;}
+  .intro-box b{color:var(--accent);font-weight:500;}
+  .setup-card{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.1);
+    border-left:3px solid;padding:14px;margin-bottom:11px;border-radius:2px;}
+  .sc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px;}
+  .sc-name{font-family:'Bebas Neue',sans-serif;font-size:21px;letter-spacing:.03em;line-height:1;}
+  .sc-tag{font-size:9px;color:#888;letter-spacing:.05em;margin-top:4px;}
+  .badge{font-size:9px;font-weight:700;letter-spacing:.12em;padding:4px 9px;border-radius:2px;white-space:nowrap;}
+  .badge.free{background:#00ff9d;color:#000;}
+  .badge.freemium{background:#ffcc00;color:#000;}
+  .badge.paid{background:#ff5555;color:#000;}
+  .sc-powers{font-size:10.5px;color:#bbb;line-height:1.5;margin-bottom:10px;}
+  .sc-powers b{color:#eee;font-weight:500;}
+  .sc-steps{list-style:none;counter-reset:s;margin:0 0 9px;padding:0;}
+  .sc-steps li{position:relative;padding:5px 0 5px 26px;font-size:10.5px;color:#cfcfcf;line-height:1.5;counter-increment:s;}
+  .sc-steps li::before{content:counter(s);position:absolute;left:0;top:5px;width:17px;height:17px;
+    border:1px solid currentColor;border-radius:50%;font-size:9px;display:flex;align-items:center;justify-content:center;font-weight:700;}
+  .sc-steps li b{color:#fff;font-weight:600;}
+  .sc-note{font-size:9.5px;color:#8a8a8a;line-height:1.55;border-top:1px dashed rgba(255,255,255,.1);padding-top:8px;}
+  .sc-note b{color:#aaa;}
+  .bottomline{background:rgba(0,255,157,.06);border:1px solid rgba(0,255,157,.3);
+    padding:13px;border-radius:3px;font-size:11px;line-height:1.6;color:#dfe;margin-bottom:14px;}
+  .bottomline b{color:var(--accent);}
+  .expansion{font-size:10px;color:#777;line-height:1.6;padding:0 2px;}
+
+  /* PIN LOCK */
+  #lock{position:fixed;inset:0;z-index:1000;background:linear-gradient(180deg,#06060a 0%,#0c0c16 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;}
+  #lock.hidden{display:none;}
+  .lock-glyph{font-size:12px;letter-spacing:.5em;color:#555;margin-bottom:10px;}
+  .lock-title{font-family:'Bebas Neue',sans-serif;font-size:44px;letter-spacing:.05em;line-height:1;
+    background:linear-gradient(90deg,#fff 0%,var(--accent) 120%);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+  .lock-sub{font-size:10px;color:#777;letter-spacing:.2em;margin-top:6px;margin-bottom:24px;}
+  .dots{display:flex;gap:11px;height:14px;margin-bottom:10px;}
+  .dots .pd{width:12px;height:12px;border-radius:50%;border:1px solid var(--accent);transition:all .15s;}
+  .dots .pd.on{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  .lock-err{font-size:10px;color:#ff4444;letter-spacing:.12em;height:13px;margin-bottom:16px;opacity:0;transition:opacity .2s;}
+  .lock-err.show{opacity:1;}
+  .keypad{display:grid;grid-template-columns:repeat(3,72px);gap:11px;}
+  .key{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.12);color:#e8e8e8;
+    font-family:inherit;font-size:22px;padding:15px 0;border-radius:5px;cursor:pointer;transition:all .12s ease;}
+  .key:hover{border-color:var(--accent);color:var(--accent);}
+  .key:active{transform:scale(.93);background:rgba(var(--accent-rgb),.14);}
+  .key.fn{font-size:17px;color:#888;}
+  .key.ok{color:var(--accent);border-color:rgba(var(--accent-rgb),.4);}
+  .lock-foot{font-size:9px;color:#444;letter-spacing:.12em;margin-top:22px;line-height:1.6;}
+  .shake{animation:shake .35s;}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+
+  @keyframes blink{0%,50%{opacity:1}51%,100%{opacity:.3}}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="scanline"></div>
+
+<!-- PIN LOCK -->
+<div id="lock">
+  <div class="lock-glyph">◈ ◈ ◈</div>
+  <div class="lock-title">SIGNAL DESK</div>
+  <div class="lock-sub">ENTER PIN TO UNLOCK</div>
+  <div class="dots" id="lockDots"></div>
+  <div class="lock-err" id="lockErr">INCORRECT PIN</div>
+  <div class="keypad" id="keypad"></div>
+  <div class="lock-foot">SOFT LOCK · PRIVACY ONLY</div>
+</div>
+
+<div class="container">
+  <div class="header">
+    <div class="header-top">
+      <div class="live-dot"><div class="dot"></div><span class="label-tiny">LIVE DATA</span></div>
+      <span class="label-tiny" style="color:#666;">v2.1</span>
+    </div>
+    <h1>SIGNAL DESK</h1>
+    <p class="tagline">// YOUR PLAIN-ENGLISH MARKET RISK CHECK</p>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+  <div id="panel"></div>
+
+  <div class="footer">
+    COPY A READING → PASTE INTO CLAUDE → GET YOUR SCORE<br>
+    <b>A LEARNING TOOL — NOT FINANCIAL ADVICE</b>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title" id="modalTitle">PROMPT</div>
+      <button class="close-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-hint"><b>1.</b> Copy this. &nbsp; <b>2.</b> Paste it into Claude (with your connectors switched on). &nbsp; <b>3.</b> Claude looks up today’s numbers and gives you a score. &nbsp;Tip: save the result and paste it back tomorrow to see what changed.</p>
+      <textarea class="prompt-text" id="promptText" spellcheck="false"></textarea>
+      <button class="btn solid" onclick="copyText()">📋 COPY TO CLIPBOARD</button>
+      <div class="copy-status" id="copyStatus">✓ COPIED</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ CONFIG ============ */
+// status: ok = free + validated, warn = workaround/manual, off = gated (avoid)
+const TABS = [
+  {
+    id:'home', label:'Setup', icon:'⌂', accent:'#00ff9d', type:'home',
+    title:'GET STARTED',
+    blurb:'A quick, plain-English risk check on the markets. This app writes the prompts; Claude looks up the live data. Here’s the one-time setup.',
+    intro:`You add each data source <b>once</b> inside Claude (Claude calls these “connectors”), and then it’s ready whenever you need it. To add one: open <b>“Search and tools”</b> (the ＋ at the lower-left of a chat) → <b>Add connectors</b> → pick it → <b>Connect</b> → sign in. Connectors need a paid Claude plan; on Team/Enterprise an admin turns them on first.`,
+    guide:[
+      {
+        name:'Interactive Brokers', badge:'free', badgeLabel:'FREE', tag:'IBKR Lite · Pro optional', accent:'#00ff9d',
+        powers:'Provides the price data behind almost every tab — including your own holdings.',
+        steps:[
+          'Open a free account at interactivebrokers.com and choose <b>IBKR Lite</b> — commission-free, $0/month.',
+          'Skip <b>IBKR Pro</b> unless you’re an active trader — it only changes trading fees and adds nothing for this app.',
+          'In Claude: ＋ → Add connectors → <b>Interactive Brokers</b> → Connect → authorize.',
+        ],
+        note:`<b>It works for any stock — owned or not.</b> The free 15-minute-delayed prices are all this app needs, and crypto and currency prices are free and real-time. You never need a paid data add-on.`,
+      },
+      {
+        name:'Bigdata.com', badge:'free', badgeLabel:'FREE', tag:'no paywall in testing', accent:'#22d3ee',
+        powers:'Provides the broad market data for the Market, Energy, Banks, and Crypto tabs — all in one go.',
+        steps:[
+          'In Claude: ＋ → Add connectors → <b>Bigdata.com</b> → Connect → authorize.',
+        ],
+        note:`Pulled everything the app needs at <b>no cost</b> in our testing.`,
+      },
+      {
+        name:'FMP', badge:'freemium', badgeLabel:'FREEMIUM', tag:'free tier is enough', accent:'#ffcc00',
+        powers:'Provides big tech’s AI-spending figures for the AI tab.',
+        steps:[
+          'In Claude: ＋ → Add connectors → <b>FMP (Financial Modeling Prep)</b> → Connect; make a free FMP account if prompted.',
+          'Stay on the <b>free</b> plan — it covers the spending data we use.',
+        ],
+        note:`FMP’s live prices need a paid plan, but you <b>don’t need them</b> — your broker (IBKR) covers prices for free. The free FMP plan is all this app uses.`,
+      },
+      {
+        name:'LunarCrush', badge:'paid', badgeLabel:'PAID', tag:'optional — sentiment only', accent:'#ff5555',
+        powers:'Would add a “what’s the crowd feeling” mood gauge to the Crypto and AI tabs. Off by default.',
+        steps:[
+          'Only if you want the mood gauge: subscribe at lunarcrush.com, then add the <b>LunarCrush</b> connector in Claude.',
+        ],
+        note:`Returns nothing without a paid subscription. Skip it unless crowd sentiment matters to you.`,
+      },
+    ],
+    bottom:`<b>BOTTOM LINE — you can run the whole thing for $0.</b> IBKR Lite (free) + Bigdata.com (free) + the free FMP plan covers every tab. LunarCrush is the only paid option, and only if you want the mood gauge.`,
+    expansion:`WANT MORE? You can ask Claude to add tabs for defense, jobs &amp; hiring, or earnings-call signals anytime.`,
+  },
+  {
+    id:'market', label:'Market', icon:'◎', accent:'#00ff9d',
+    title:'THE OVERALL MARKET',
+    blurb:'The big-picture check: is the whole market calm right now, or starting to get nervous?',
+    connectors:[
+      {n:'Bigdata market tearsheet', s:'ok'},
+      {n:'Bigdata country tearsheet', s:'ok'},
+      {n:'FMP quotes (gated)', s:'off'},
+    ],
+    pull:
+`• Call Bigdata.com bigdata_market_tearsheet (no params). ONE call returns: VIX, the full US Treasury curve, all 11 sector ETFs, the credit complex (HYG, LQD), commodities, currencies, crypto, and equity-factor rotation.
+• Call Bigdata.com bigdata_country_tearsheet (country="US") for the macro overlay: latest CPI, jobs, GDP, the Fed funds rate, the 10Y-2Y spread, and the upcoming economic calendar.
+• Do NOT use FMP quote or FMP technical-indicator tools (gated on my plan). Do NOT use LunarCrush (gated).`,
+    factors:[
+      {id:'vix', name:'VIX (Volatility)', src:'Bigdata tearsheet → Major Indexes → <b>^VIX</b>', unit:'pts', inverted:false, t:[22,28,35]},
+      {id:'tnx', name:'10Y Treasury Yield', src:'Bigdata tearsheet → Yields → <b>10 Year</b>', unit:'%', inverted:false, t:[4.5,5.0,5.5]},
+      {id:'hyg', name:'HY Credit Stress (HYG 1M %)', src:'Bigdata tearsheet → Fixed Income → <b>HYG</b> 1M change', unit:'%', inverted:true, t:[-1,-3,-6]},
+      {id:'curve', name:'Yield Curve (10Y − 2Y)', src:'Bigdata country tearsheet → <b>10Y-2Y spread</b>', unit:'pp', inverted:true, t:[0.5,0,-0.3]},
+      {id:'defrot', name:'Defensive Rotation', src:'Tearsheet → XLU+XLP+XLV vs <b>SPY</b>, 1M excess', unit:'pp', inverted:false, t:[0,3,6]},
+      {id:'btc', name:'Crypto Risk Appetite (BTC 1M %)', src:'Bigdata tearsheet → Crypto → <b>BTC/USD</b> 1M', unit:'%', inverted:true, t:[-10,-20,-35]},
+    ],
+  },
+  {
+    id:'ai', label:'AI / Compute', icon:'⚡', accent:'#22d3ee',
+    title:'AI & TECH',
+    blurb:'The AI trade end to end — chip makers, big tech, AI power, and the riskier high-flying names.',
+    connectors:[
+      {n:'FMP statements (capex)', s:'ok'},
+      {n:'IBKR price history → RSI', s:'ok'},
+      {n:'IBKR snapshot', s:'ok'},
+      {n:'Bigdata overlay', s:'ok'},
+    ],
+    pull:
+`• HYPERSCALER CAPEX — Call FMP statements (endpoint "cashflow-statement", period="quarter", limit=5) for MSFT, AMZN, GOOGL, META. Read capitalExpenditure; sum the latest quarter across all four and the year-ago quarter, compute combined YoY % growth.
+• SOXX RSI — Use Interactive Brokers: search_contracts "SOXX" (STK) → get the NASDAQ contract_id → get_price_history (security_type STK, step ONE_DAY, step_count 40, outside_rth false). Compute RSI(14) on the daily closes with Wilder smoothing.
+• NEOCLOUD CANARY — IBKR get_price_snapshot (fields: cumulative-perf-1m) for CRWV and NBIS, and for MSFT and AMZN. Divergence = avg(megacap 1M %) − avg(neocloud 1M %). Positive & large = the speculative names are cracking first.
+• OVERLAY — Bigdata.com bigdata_market_tearsheet for VIX, 10Y, and XLK (tech sector) momentum.
+• Do NOT use FMP quote or FMP technical-indicator tools (gated). Do NOT use LunarCrush (gated).`,
+    factors:[
+      {id:'capex', name:'Hyperscaler Capex YoY', src:'FMP statements → <b>capitalExpenditure</b>, combined YoY', unit:'%', inverted:true, t:[20,0,-10]},
+      {id:'soxxrsi', name:'SOXX RSI(14) Daily', src:'IBKR <b>get_price_history</b> → computed RSI', unit:'RSI', inverted:false, t:[60,75,85]},
+      {id:'canary', name:'Neocloud Divergence', src:'IBKR snapshot → <b>CRWV/NBIS vs MSFT/AMZN</b> 1M', unit:'pp', inverted:false, t:[3,8,15]},
+      {id:'xlk', name:'Tech Overheat (XLK 1M %)', src:'Bigdata tearsheet → Sectors → <b>XLK</b> 1M', unit:'%', inverted:false, t:[10,18,28]},
+      {id:'aivix', name:'VIX (Volatility)', src:'Bigdata tearsheet → <b>^VIX</b>', unit:'pts', inverted:false, t:[22,28,35]},
+    ],
+  },
+  {
+    id:'energy', label:'Energy / Power', icon:'⛽', accent:'#ff8c00',
+    title:'ENERGY & POWER',
+    blurb:'Oil, gas, and power-company stocks. Falling oil prices and weak performance are the main warning signs here.',
+    connectors:[
+      {n:'Bigdata market tearsheet', s:'ok'},
+      {n:'IBKR price history → RSI', s:'ok'},
+      {n:'FMP statements', s:'ok'},
+    ],
+    pull:
+`• COMMODITIES — Bigdata.com bigdata_market_tearsheet → Commodities (Crude Oil WTI, Natural Gas) and Sectors (XLE energy, XLU utilities). Read 1M and 3M changes.
+• RELATIVE STRENGTH — From the same tearsheet, compute XLE 1M excess vs SPY (SPY is in Global Markets / Major Indexes).
+• XLE RSI — Interactive Brokers: search_contracts "XLE" → get_price_history (ONE_DAY, step_count 40) → compute RSI(14).
+• POWER NAMES — IBKR get_price_snapshot (cumulative-perf-1m, historical-vol) for CEG and VST.
+• Do NOT use FMP quote or technical-indicator tools (gated).`,
+    factors:[
+      {id:'crude', name:'Crude Oil 3M %', src:'Bigdata tearsheet → <b>Crude Oil WTI</b> 3M', unit:'%', inverted:true, t:[0,-10,-20]},
+      {id:'xlers', name:'XLE Relative Strength (1M vs SPY)', src:'Tearsheet → <b>XLE</b> − SPY, 1M', unit:'pp', inverted:true, t:[0,-3,-6]},
+      {id:'xlersi', name:'XLE RSI(14) Daily', src:'IBKR <b>get_price_history</b> → computed RSI', unit:'RSI', inverted:false, t:[60,75,85]},
+      {id:'natgas', name:'Natural Gas 1M %', src:'Bigdata tearsheet → <b>Natural Gas</b> 1M', unit:'%', inverted:true, t:[-5,-15,-25]},
+    ],
+  },
+  {
+    id:'fins', label:'Financials', icon:'▣', accent:'#3b82f6',
+    title:'BANKS & FINANCE',
+    blurb:'Banks and lenders. They get squeezed when interest rates and the credit market move the wrong way.',
+    connectors:[
+      {n:'Bigdata market tearsheet', s:'ok'},
+      {n:'Bigdata country tearsheet', s:'ok'},
+      {n:'IBKR price history → RSI', s:'ok'},
+    ],
+    pull:
+`• SECTOR + CREDIT — Bigdata.com bigdata_market_tearsheet → Sectors (XLF) and Fixed Income (HYG, LQD). Read XLF 1M, and HYG 1M as the credit-stress proxy.
+• CURVE — Bigdata.com bigdata_country_tearsheet (country="US") for the 10Y-2Y spread and Fed funds rate.
+• XLF RSI — Interactive Brokers: search_contracts "XLF" → get_price_history (ONE_DAY, step_count 40) → compute RSI(14).
+• Do NOT use FMP quote or technical-indicator tools (gated).`,
+    factors:[
+      {id:'fcurve', name:'Yield Curve (10Y − 2Y)', src:'Bigdata country tearsheet → <b>10Y-2Y</b>', unit:'pp', inverted:true, t:[0.5,0,-0.3]},
+      {id:'fhyg', name:'HY Credit Stress (HYG 1M %)', src:'Bigdata tearsheet → <b>HYG</b> 1M', unit:'%', inverted:true, t:[-1,-3,-6]},
+      {id:'xlfrs', name:'XLF Relative Strength (1M vs SPY)', src:'Tearsheet → <b>XLF</b> − SPY, 1M', unit:'pp', inverted:true, t:[0,-3,-6]},
+      {id:'xlfrsi', name:'XLF RSI(14) Daily', src:'IBKR <b>get_price_history</b> → computed RSI', unit:'RSI', inverted:false, t:[60,75,85]},
+    ],
+  },
+  {
+    id:'crypto', label:'Crypto', icon:'₿', accent:'#f7b500',
+    title:'CRYPTO',
+    blurb:'Crypto often drops before stocks do, so this works as an early-warning gauge — even if you don’t own any.',
+    connectors:[
+      {n:'Bigdata market tearsheet', s:'ok'},
+      {n:'IBKR price history → RSI', s:'ok'},
+      {n:'LunarCrush sentiment (gated)', s:'off'},
+    ],
+    pull:
+`• PRICES — Bigdata.com bigdata_market_tearsheet → Cryptocurrencies section. Read BTC/USD and ETH/USD 1D / 1M / YTD, and scan the alts (SOL, XRP, ADA, AVAX, DOT) for 1M.
+• DISPERSION — Compute avg 1M % of the major alts (SOL, XRP, ADA, AVAX, DOT) minus BTC 1M %. Deeply negative = alts puking faster than BTC = froth unwinding.
+• BTC RSI — Interactive Brokers: search_contracts "BTC" (CRYPTO) → get_price_history (ONE_DAY, step_count 40) → compute RSI(14). (Low RSI here = momentum breakdown, a risk signal.)
+• Do NOT use LunarCrush (gated). Do NOT use FMP quote tools (gated).`,
+    factors:[
+      {id:'btc1m', name:'BTC 1M %', src:'Bigdata tearsheet → <b>BTC/USD</b> 1M', unit:'%', inverted:true, t:[-10,-20,-35]},
+      {id:'eth1m', name:'ETH 1M %', src:'Bigdata tearsheet → <b>ETH/USD</b> 1M', unit:'%', inverted:true, t:[-12,-25,-40]},
+      {id:'altdisp', name:'Alt Dispersion (alts − BTC, 1M)', src:'Tearsheet → avg alts − <b>BTC</b>', unit:'pp', inverted:true, t:[-5,-12,-22]},
+      {id:'btcrsi', name:'BTC RSI(14) Daily', src:'IBKR <b>get_price_history</b> → computed RSI', unit:'RSI', inverted:true, t:[45,35,25]},
+    ],
+  },
+  {
+    id:'book', label:'My Portfolio', icon:'◆', accent:'#e879f9',
+    title:'MY PORTFOLIO',
+    blurb:'Scores your real holdings instead of a generic list. Add your holdings in the prompt, or connect your broker so Claude can read them.',
+    connectors:[
+      {n:'IBKR positions', s:'ok'},
+      {n:'IBKR snapshot + history', s:'ok'},
+      {n:'Bigdata company tearsheet', s:'ok'},
+      {n:'Mkt concentration (web)', s:'warn'},
+    ],
+    pull:
+`• POSITIONS — Interactive Brokers get_account_positions for quantity, market value, cost basis, and P&L. (If my AI book isn't in IBKR, I'll paste my holdings + weights below under "MY HOLDINGS".)
+• PER-NAME READS — For each holding: IBKR get_price_snapshot (fields: last, cumulative-perf-1m, cumulative-perf-1y, historical-vol, implied-volatility-percentile, year-to-date-change). Then IBKR get_price_history (ONE_DAY, step_count 40) → compute RSI(14) per name.
+• CONTEXT — Bigdata.com find_securities → bigdata_company_tearsheet for analyst ratings + 24h sentiment on the 2-3 largest positions.
+• Do NOT use FMP quote or technical-indicator tools (gated).
+
+MY HOLDINGS (edit if not pulling from IBKR):
+SOXX, CEG, MSFT, ORCL, AMZN, AMD, QCOM, NBIS, CRWV`,
+    factors:[
+      {id:'conc', name:'Concentration (top position weight %)', src:'IBKR positions → largest market_value / total', unit:'%', inverted:false, t:[25,35,45]},
+      {id:'bookrsi', name:'Book Avg RSI(14)', src:'IBKR history → mean RSI across holdings', unit:'RSI', inverted:false, t:[60,72,80]},
+      {id:'ivpct', name:'Avg IV Percentile', src:'IBKR snapshot → <b>implied-volatility-percentile</b>', unit:'pctl', inverted:false, t:[60,80,92]},
+      {id:'aishare', name:'AI/Semi Exposure (% of book)', src:'Positions tagged to AI theme', unit:'%', inverted:false, t:[55,70,85]},
+    ],
+  },
+];
+
+// Plain-English name + one-line meaning for each signal (keyed by factor id)
+const INFO = {
+  vix:     {plain:'Market Fear Gauge',        explain:'How nervous investors are right now. Low is calm, high means people are scared.'},
+  tnx:     {plain:'10-Year Interest Rate',    explain:'The key long-term borrowing rate. When it climbs fast, stocks — especially tech — tend to fall.'},
+  hyg:     {plain:'Risky-Bond Health',        explain:'If bonds from shakier companies start dropping, it’s an early sign of stress in the system.'},
+  curve:   {plain:'Recession Warning',        explain:'When short-term rates rise above long-term rates, an economic slowdown often follows.'},
+  defrot:  {plain:'Flight to Safety',         explain:'Are investors quietly moving into safe, boring stocks? That hints they’re getting cautious.'},
+  btc:     {plain:'Risk Appetite (Bitcoin)',  explain:'Crypto usually falls first when people get scared, so it’s a handy early warning.'},
+  capex:   {plain:'Big Tech’s AI Spending',   explain:'How fast Microsoft, Amazon, Google and Meta are investing in AI. Still growing = the AI boom is intact.'},
+  soxxrsi: {plain:'Chip Stocks: Overheated?', explain:'Whether semiconductor stocks have run up too far, too fast and may be due for a pullback.'},
+  canary:  {plain:'Risky Names Cracking?',    explain:'The most speculative AI stocks tend to fall first — watch if they’re lagging the big, stable ones.'},
+  xlk:     {plain:'Tech Sector: Too Hot?',    explain:'How stretched the broad tech sector has gotten over the past month.'},
+  aivix:   {plain:'Market Fear Gauge',        explain:'Overall investor nervousness. Spikes tend to hit AI and tech stocks the hardest.'},
+  crude:   {plain:'Oil Price Trend',          explain:'Falling oil usually drags energy stocks down with it.'},
+  xlers:   {plain:'Energy vs. the Market',    explain:'Is the energy sector keeping pace with stocks overall, or starting to fall behind?'},
+  xlersi:  {plain:'Energy Stocks: Overheated?',explain:'Whether energy stocks have climbed too far, too fast.'},
+  natgas:  {plain:'Natural Gas Trend',        explain:'A sharp drop puts pressure on gas-heavy companies.'},
+  fcurve:  {plain:'Recession Warning',        explain:'An “inverted” rate curve squeezes bank profits — a classic warning sign.'},
+  fhyg:    {plain:'Risky-Bond Health',        explain:'Stress in shakier bonds tends to hit banks and lenders first.'},
+  xlfrs:   {plain:'Banks vs. the Market',     explain:'Are bank and finance stocks keeping up, or beginning to lag?'},
+  xlfrsi:  {plain:'Bank Stocks: Overheated?', explain:'Whether bank stocks have run up too far, too fast.'},
+  btc1m:   {plain:'Bitcoin — Last Month',     explain:'Bitcoin’s recent trend. It anchors the whole crypto market.'},
+  eth1m:   {plain:'Ethereum — Last Month',    explain:'Ethereum’s recent trend; weakness here tends to spread quickly.'},
+  altdisp: {plain:'Small Coins vs. Bitcoin',  explain:'When small coins fall much harder than Bitcoin, speculative froth is unwinding.'},
+  btcrsi:  {plain:'Bitcoin Momentum',         explain:'Whether Bitcoin’s price momentum is breaking down.'},
+  conc:    {plain:'Too Much in One Stock?',   explain:'How big your largest holding is. The bigger it is, the more one stock can hurt you.'},
+  bookrsi: {plain:'Portfolio Overheated?',    explain:'On average, how stretched your holdings are right now.'},
+  ivpct:   {plain:'Expected Turbulence',      explain:'How much price swinging the market expects in the stocks you own.'},
+  aishare: {plain:'How AI-Heavy You Are',     explain:'What share of your money is riding on the AI theme.'},
+};
+
+const BANDS = [
+  {bar:'#00ff9d', range:'0–19',  action:'Calm — nothing to do'},
+  {bar:'#ffcc00', range:'20–39', action:'Mild — just keep an eye on it'},
+  {bar:'#ff8c00', range:'40–59', action:'Elevated — you might consider easing off risk'},
+  {bar:'#ff4444', range:'60–79', action:'High — a strong reason to reduce risk'},
+  {bar:'#ff0044', range:'80+',   action:'Very high — lots of warning signs at once'},
+];
+
+/* ============ STATE ============ */
+let active = 'home';
+// mutable thresholds: THRESH[tabId][factorId] = [a,b,c]
+const THRESH = {};
+TABS.forEach(t=>{ if(!t.factors) return; THRESH[t.id]={}; t.factors.forEach(f=>THRESH[t.id][f.id]=[...f.t]); });
+
+/* ============ HELPERS ============ */
+const tabById = id => TABS.find(t=>t.id===id);
+
+function hexToRgb(hex){
+  const h=hex.replace('#','');
+  const f=h.length===3 ? h.split('').map(c=>c+c).join('') : h;
+  const n=parseInt(f,16);
+  return ((n>>16)&255)+','+((n>>8)&255)+','+(n&255);
+}
+function setAccent(id){
+  const t=tabById(id);
+  const root=document.documentElement;
+  root.style.setProperty('--accent', t.accent);
+  root.style.setProperty('--accent-rgb', hexToRgb(t.accent));
+}
+
+function levelText(f, t){
+  const u = f.unit==='%'||f.unit==='pp' ? '' : '';
+  const [a,b,c]=t;
+  if(f.inverted){
+    return `Safe ≥${a}${u}, Caution ${b} to ${a}, Danger ${c} to ${b}, Critical <${c}`;
+  }
+  return `Safe <${a}${u}, Caution ${a} to ${b}, Danger ${b} to ${c}, Critical >${c}`;
+}
+
+/* ============ RENDER ============ */
+function renderTabs(){
+  const el = document.getElementById('tabs');
+  el.innerHTML='';
+  TABS.forEach(t=>{
+    const b=document.createElement('button');
+    b.className='tab'+(t.id===active?' active':'');
+    b.innerHTML=`<span>${t.icon}</span><span>${t.label}</span>`;
+    if(t.id===active){ b.style.background=t.accent; b.style.boxShadow=`0 0 12px ${t.accent}66`; }
+    b.onclick=()=>{ active=t.id; setAccent(t.id); render(); };
+    el.appendChild(b);
+  });
+}
+
+function renderHome(t){
+  const cards=t.guide.map(g=>{
+    const steps=g.steps.map(s=>`<li>${s}</li>`).join('');
+    return `
+    <div class="setup-card" style="border-left-color:${g.accent}">
+      <div class="sc-top">
+        <div>
+          <div class="sc-name" style="color:${g.accent}">${g.name}</div>
+          <div class="sc-tag">${g.tag}</div>
+        </div>
+        <span class="badge ${g.badge}">${g.badgeLabel}</span>
+      </div>
+      <div class="sc-powers">${g.powers}</div>
+      <ol class="sc-steps" style="color:${g.accent}">${steps}</ol>
+      <div class="sc-note">${g.note}</div>
+    </div>`;
+  }).join('');
+  return `
+    <div class="panel-head"><div class="panel-title">${t.title}</div></div>
+    <p class="panel-blurb">${t.blurb}</p>
+    <div class="how">
+      <div class="how-title">HOW IT WORKS</div>
+      <ol>
+        <li>Pick a sector tab and tap <b>Get today’s reading</b>.</li>
+        <li>Paste the copied text into a chat with Claude.</li>
+        <li>Claude looks up the live numbers and hands you a <b>0–100 risk score</b> in plain English.</li>
+      </ol>
+    </div>
+    <div class="divider"><div class="divider-line"></div><span class="divider-text">ONE-TIME SETUP</span><div class="divider-line"></div></div>
+    <div class="intro-box">${t.intro}</div>
+    <div class="divider"><div class="divider-line"></div><span class="divider-text">WHAT TO CONNECT</span><div class="divider-line"></div></div>
+    ${cards}
+    <div class="bottomline">${t.bottom}</div>
+    <p class="expansion">${t.expansion}</p>
+    <div class="actions">
+      <button class="btn solid" onclick="active='market';setAccent('market');render();window.scrollTo(0,0);">▶ OPEN THE DASHBOARD</button>
+    </div>`;
+}
+
+function renderPanel(){
+  const t=tabById(active);
+  const p=document.getElementById('panel');
+
+  if(t.type==='home'){ p.innerHTML=renderHome(t); return; }
+
+  const factors=t.factors.map(f=>{
+    const th=THRESH[t.id][f.id];
+    const info=INFO[f.id]||{};
+    const plain=info.plain||f.name;
+    const explain=info.explain||'';
+    return `
+    <div class="factor">
+      <div class="factor-top">
+        <div>
+          <div class="factor-name">${plain}</div>
+          ${explain?`<div class="factor-explain">${explain}</div>`:''}
+        </div>
+        <div class="factor-tag" style="color:${t.accent}">${f.inverted?'↑ better':'↑ riskier'}</div>
+      </div>
+      <details class="adv">
+        <summary></summary>
+        <div class="factor-src">Data: ${f.src}</div>
+        <div class="thresh">
+          <span class="thresh-label">Alert levels</span>
+          <input class="tin" type="number" step="any" value="${th[0]}" data-tab="${t.id}" data-f="${f.id}" data-i="0">
+          <span class="tin-sep">▸</span>
+          <input class="tin" type="number" step="any" value="${th[1]}" data-tab="${t.id}" data-f="${f.id}" data-i="1">
+          <span class="tin-sep">▸</span>
+          <input class="tin" type="number" step="any" value="${th[2]}" data-tab="${t.id}" data-f="${f.id}" data-i="2">
+          <span class="thresh-label">${f.unit}</span>
+        </div>
+        <div class="adv-note">These are pre-set for you — most people can leave them as-is.</div>
+      </details>
+    </div>`;
+  }).join('');
+
+  const bands=BANDS.map(b=>`
+    <div class="band">
+      <div class="bbar" style="background:${b.bar};box-shadow:0 0 5px ${b.bar}"></div>
+      <div class="brange">${b.range}</div>
+      <div class="baction">${b.action}</div>
+    </div>`).join('');
+
+  p.innerHTML=`
+    <div class="panel-head"><div class="panel-title">${t.title}</div></div>
+    <p class="panel-blurb">${t.blurb}</p>
+    <div class="auto-note">🟢 <b>You don’t type any of this in.</b> Tap the button below, paste it into Claude, and Claude looks up today’s numbers and scores them for you.</div>
+
+    <div class="divider"><div class="divider-line"></div><span class="divider-text">WHAT WE’RE WATCHING</span><div class="divider-line"></div></div>
+    ${factors}
+
+    <div class="scorebox">
+      <h4>YOUR SCORE — 0 = CALM · 100 = DANGER</h4>
+      ${bands}
+    </div>
+
+    <div class="actions">
+      <button class="btn solid" onclick="genPrompt('${t.id}')">📋 GET TODAY’S ${t.label.toUpperCase()} READING</button>
+      <button class="btn ghost" onclick="genMaster()">📡 CHECK EVERY SECTOR AT ONCE</button>
+    </div>
+  `;
+
+  // bind threshold inputs
+  p.querySelectorAll('.tin').forEach(inp=>{
+    inp.addEventListener('change',e=>{
+      const {tab,f,i}=e.target.dataset;
+      const v=parseFloat(e.target.value);
+      if(!isNaN(v)) THRESH[tab][f][+i]=v;
+    });
+  });
+}
+
+function render(){ renderTabs(); renderPanel(); }
+
+/* ============ PROMPT BUILDERS ============ */
+function tabScoringBlock(t){
+  const lines=t.factors.map((f,i)=>{
+    const th=THRESH[t.id][f.id];
+    return `${i+1}. ${f.name} — ${levelText(f,th)}`;
+  }).join('\n');
+  const max=t.factors.length*3;
+  return {lines,max};
+}
+
+function buildTabPrompt(t){
+  const today=new Date().toISOString().split('T')[0];
+  const {lines,max}=tabScoringBlock(t);
+  return `You are my ${t.label} risk analyst. Today's date is ${today}.
+
+STEP 1 — PULL TODAY'S DATA (use these connectors EXACTLY; do not substitute):
+${t.pull}
+
+STEP 2 — SCORE each factor. Levels map to points: SAFE=0, CAUTION=1, DANGER=2, CRITICAL=3.
+${lines}
+
+STEP 3 — COMPUTE & OUTPUT:
+• Composite Risk Score = (sum of points ÷ ${max}) × 100, rounded.
+• Score bands: 0-19 Calm · 20-39 Mild · 40-59 Elevated · 60-79 High · 80+ Very high. Explain in plain, everyday English what the score suggests, and do NOT give specific buy/sell instructions.
+• Present a table: | Factor | Value | Level | Score |
+• Then give: Composite Score /100, Status, a 2-sentence read of the key signals, and the single most important thing to watch next.
+• If I paste a PRIOR READING below, also tell me what changed and whether risk is rising or falling.
+
+PRIOR READING (optional — paste yesterday's output here):
+[none]`;
+}
+
+function buildMasterPrompt(){
+  const today=new Date().toISOString().split('T')[0];
+  const mods=TABS.filter(t=>t.factors);
+  let out=`You are my multi-sector market risk desk. Today's date is ${today}.
+Run ALL ${mods.length} modules below in order. Be efficient: the Bigdata.com market tearsheet (one call) supplies data for most modules, so call it ONCE and reuse it. Add FMP statements and Interactive Brokers calls only where a module needs them.
+
+CONNECTOR RULES: Use Bigdata.com (market + country tearsheets, company tearsheet), FMP statements (cashflow-statement only), and Interactive Brokers (positions, get_price_snapshot, get_price_history → compute RSI). Do NOT use FMP quote or FMP technical-indicator tools, and do NOT use LunarCrush — all gated on my plan.
+
+`;
+  mods.forEach((t,idx)=>{
+    const {lines,max}=tabScoringBlock(t);
+    out+=`══════════════════════════════════════
+MODULE ${idx+1} — ${t.title}
+══════════════════════════════════════
+DATA:
+${t.pull}
+
+SCORE (SAFE=0 CAUTION=1 DANGER=2 CRITICAL=3):
+${lines}
+Composite = (points ÷ ${max}) × 100.
+
+`;
+  });
+  out+=`══════════════════════════════════════
+FINAL OUTPUT
+══════════════════════════════════════
+1. One compact table per module: | Factor | Value | Level | Score |, with each module's composite score.
+2. A DESK SUMMARY table: | Module | Score | Status |.
+3. A 3-sentence top-line read: is risk currently SYSTEMIC (broad) or ISOLATED to one sector? Which module is hottest? What's the one thing to watch tomorrow.
+4. Flag any factor sitting at CRITICAL across multiple modules — that's a confirmation signal.`;
+  return out;
+}
+
+/* ============ MODAL ============ */
+function genPrompt(id){ const t=tabById(id); showModal(`${t.label.toUpperCase()} PROMPT`, buildTabPrompt(t)); }
+function genMaster(){ showModal('MASTER DAILY RUN', buildMasterPrompt()); }
+
+function showModal(title,text){
+  document.getElementById('modalTitle').textContent=title;
+  document.getElementById('promptText').value=text;
+  document.getElementById('overlay').classList.add('show');
+}
+function closeModal(){
+  document.getElementById('overlay').classList.remove('show');
+  document.getElementById('copyStatus').classList.remove('show');
+}
+function copyText(){
+  const ta=document.getElementById('promptText');
+  const text=ta.value;
+  const done=()=>{const s=document.getElementById('copyStatus');s.classList.add('show');setTimeout(()=>s.classList.remove('show'),2000);};
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(()=>{ta.focus();ta.select();try{document.execCommand('copy');done();}catch(e){}});
+  } else {
+    ta.focus();ta.select();try{document.execCommand('copy');done();}catch(e){}
+  }
+}
+document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')closeModal();});
+
+/* ============ PIN LOCK (soft / privacy-only) ============ */
+// Default PIN: 2580.  To change it: open your browser console and run
+//   hashPin('1234')   (with your new PIN)
+// then paste the number it prints into PIN_HASH below.
+function hashPin(s){
+  let h=0x811c9dc5;
+  for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=(h*0x01000193)>>>0; }
+  return h>>>0;
+}
+window.hashPin = hashPin;            // lets you generate a new hash from the console
+const PIN_HASH = 212463292;          // = hashPin('2580')
+let pinEntry='';
+
+function renderDots(){
+  const n=Math.min(pinEntry.length,8);
+  let d='';
+  for(let i=0;i<Math.max(n,4);i++) d+=`<div class="pd${i<n?' on':''}"></div>`;
+  document.getElementById('lockDots').innerHTML=d;
+}
+function pinPress(d){
+  if(pinEntry.length>=12) return;
+  pinEntry+=d; renderDots();
+  document.getElementById('lockErr').classList.remove('show');
+  if(hashPin(pinEntry)===PIN_HASH) unlockDesk();   // unlock the instant it matches
+}
+function pinDel(){ pinEntry=pinEntry.slice(0,-1); renderDots(); }
+function pinSubmit(){
+  if(hashPin(pinEntry)===PIN_HASH){ unlockDesk(); return; }
+  const L=document.getElementById('lock');
+  L.classList.add('shake');
+  document.getElementById('lockErr').classList.add('show');
+  setTimeout(()=>L.classList.remove('shake'),350);
+  pinEntry=''; renderDots();
+}
+function unlockDesk(){
+  document.getElementById('lock').classList.add('hidden');
+  document.body.style.overflow='';
+}
+function buildKeypad(){
+  const keys=['1','2','3','4','5','6','7','8','9','del','0','ok'];
+  const kp=document.getElementById('keypad');
+  kp.innerHTML='';
+  keys.forEach(k=>{
+    const b=document.createElement('button');
+    if(k==='del'){ b.className='key fn'; b.textContent='⌫'; b.onclick=pinDel; }
+    else if(k==='ok'){ b.className='key fn ok'; b.textContent='✓'; b.onclick=pinSubmit; }
+    else { b.className='key'; b.textContent=k; b.onclick=()=>pinPress(k); }
+    kp.appendChild(b);
+  });
+}
+function initLock(){
+  buildKeypad();
+  renderDots();
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',e=>{
+    if(document.getElementById('lock').classList.contains('hidden')) return;
+    if(/^[0-9]$/.test(e.key)) pinPress(e.key);
+    else if(e.key==='Backspace'){ e.preventDefault(); pinDel(); }
+    else if(e.key==='Enter') pinSubmit();
+  });
+}
+
+/* ============ INIT ============ */
+setAccent(active);
+render();
+initLock();
+</script>
+</body>
+</html>
